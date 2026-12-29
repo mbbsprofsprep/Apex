@@ -9,6 +9,7 @@ const ctx=vm.createContext({console,Date,Math,Number,JSON,Set,Map,Object,Array,S
   daysUntil:d=>(new Date(d)-new Date('2026-12-29'))/86400000,
   stripHtml:s=>String(s||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()
 });
+vm.runInContext(html.slice(html.indexOf("    const V3_KINDS="),html.indexOf("    let v3Pending=")),ctx);
 function extract(name,next){const a=html.indexOf('    function '+name+'('),b=html.indexOf('    function '+next+'(',a+1);assert(a>=0&&b>a,name);return html.slice(a,b);}
 vm.runInContext(extract('hzValidDate','hzClean')+extract('hzClean','stopHorizon')+extract('hzHasAncestor','hzAvailableMinutes')+extract('hzAvailableMinutes','hzRankTopics')+extract('hzRankTopics','renderHzCapacity'),ctx);
 let a=html.indexOf('    function pgAnswerIndex('),b=html.indexOf('    async function triggerMedPYQBridgeQuiz(',a);vm.runInContext(html.slice(a,b),ctx);
@@ -42,6 +43,35 @@ assert.equal(run('coachIndex("ENT",[{q:"P1",_college:"deoghar",stem:"A"}],[],{},
 assert.equal(run('coachIndex("ENT",[],[{q:"N1",stem:"A",examKey:"neet-pg",topic:"Ear"}],{},{}).topics[0].neet'),1);
 assert.equal(run('coachRank({ENT:{topics:[{subject:"ENT",topic:"Ear",profs:1,neet:0,ini:0,cms:0,fmge:0,mastery:null,last:null,incorrect:0,errors:0,due:0}]},MEDICINE:{topics:[{subject:"MEDICINE",topic:"Cardiology",profs:99,neet:10,ini:0,cms:0,fmge:0,mastery:0,last:null,incorrect:0,errors:0,due:0}]}},[{subject:"ENT",date:"2027-01-02"}],"2026-12-29")[0].subject'),'ENT');
 assert.ok(html.includes('if(coachNow().quiet){appendChat("model",coachRestReply(),"REST");return;}'));
-assert.ok(html.includes('parsed.dailyObjectives=[];parsed.weeklyGoals=[];parsed.newMissionTopic=""'));
+assert.ok(html.includes("All chat writes pass through the V3 review and journal"));
 assert.ok(html.includes('No stored model answer found'));
 console.log("PASS: 15 additional evidence coach checks (clock, sleep duration, routing, deduplication, missing data, source counts, exam priority, mutation/grade guards)");
+
+const r=x=>vm.runInContext(x,ctx);
+const fixture={mentorHorizon:{events:{existing:{title:"Taekwondo",date:"2027-01-03",type:"normal",start:"18:00",end:"19:00",minutes:60},goal1:{title:"Career goal",date:"2027-01-04",type:"flag"},child:{title:"Child",date:"2027-01-04",type:"milestone",parentId:"goal1"}}},apexMentor:{profile:{examSchedule:[{id:"exam1",subject:"ENT",paper:"I",type:"Theory",date:"2027-01-05"}]},lectureSchedule:{lec1:{subject:"Surgery",topic:"Posting",date:"2027-01-03",time:"8-11 AM",id:"lec1"}}},unrelated:{preserved:true}};
+ctx.fixture=fixture;
+assert.equal(r('v3clean({kind:"calendar",operation:"add",title:"X",date:"2027-02-30"})'),null);
+assert.equal(r('v3clean({kind:"calendar",operation:"add",title:"X",date:"2027-01-03",start:"18:00",end:"17:00"})'),null);
+assert.equal(r('v3intent("Tomorrow I have surgery posting at 8")'),true);
+assert.equal(r('v3intent("What is cataract?")'),false);
+assert.equal(r('v3inspect(fixture,v3clean({kind:"calendar",operation:"add",title:"taekwondo",date:"2027-01-03",start:"18:00",end:"19:00"})).exact.length'),1);
+assert.equal(r('v3inspect(fixture,v3clean({kind:"calendar",operation:"add",title:"Class",date:"2027-01-03",start:"09:00",end:"10:00"})).conflicts.length'),1);
+assert.equal(r('v3inspect(fixture,v3clean({kind:"calendar",operation:"add",title:"Class",date:"2027-01-03",start:"19:00",end:"20:00"})).conflicts.length'),0);
+assert.throws(()=>r('v3build(fixture,[{p:v3clean({kind:"calendar",operation:"add",title:"Taekwondo",date:"2027-01-03"}),id:"new1",choice:"add",override:true}],1)'),/Duplicate/);
+assert.throws(()=>r('v3build(fixture,[{p:v3clean({kind:"calendar",operation:"add",title:"Class",date:"2027-01-03",start:"09:00",end:"10:00"}),id:"new1",choice:"add"}],1)'),/overlap/);
+assert.throws(()=>r('v3build(fixture,[{p:v3clean({kind:"goal",operation:"delete",title:"Career goal"}),id:"new1",choice:"delete:goal1"}],1)'),/child/);
+const built=r('v3build(fixture,[{p:v3clean({kind:"calendar",operation:"add",title:"Meeting",date:"2027-01-03",start:"12:00",end:"13:00"}),id:"new1",choice:"add"},{p:v3clean({kind:"exam",operation:"update",title:"ENT I Theory",matchTitle:"ENT I Theory",matchDate:"2027-01-05",date:"2027-01-06"}),id:"new2",choice:"edit:exam1"}],1)');
+ctx.built=built;
+assert.equal(built.changes.length,2);
+assert.equal(built.draft.apexMentor.profile.examSchedule[0].date,"2027-01-06");
+assert.equal(built.draft.mentorHorizon.events.new1.minutes,60);
+assert.equal(built.draft.unrelated.preserved,true);
+assert.equal(r('v3same(v3apply(built.draft,built.changes,"undo"),fixture)'),true);
+assert.equal(r('v3same(v3apply(fixture,built.changes,"redo"),built.draft)'),true);
+assert.throws(()=>r('v3apply({...built.draft,mentorHorizon:{events:{...built.draft.mentorHorizon.events,new1:{title:"changed"}}}},built.changes,"undo")'),/changed/);
+assert.equal(r('v3apply({...built.draft,unrelated:{preserved:false}},built.changes,"undo").unrelated.preserved'),false);
+assert.throws(()=>r('v3build(fixture,[{p:v3clean({kind:"task",operation:"add",title:"Study",date:"2027-01-04"}),id:"a",choice:"add"},{p:v3clean({kind:"task",operation:"add",title:"Study",date:"2027-01-04"}),id:"b",choice:"add"}],1)'),/Duplicate/);
+assert.ok(html.includes('applyLocally:false'));
+assert.ok(html.includes('v3signature(current'));
+assert.ok(html.includes('selectedExtras'));
+console.log("PASS: 22 V3 checks: intent, validation, duplicate and conflict detection, preservation, child safeguards, atomic change/undo/redo, stale record protection and calendar projection.");
