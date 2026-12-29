@@ -1,5 +1,5 @@
 // Static shell only; authenticated Firebase data and external requests are never intercepted.
-const SHELL="apex-shell-v2";
+const SHELL="apex-shell-v4";
 const ASSETS=["./index.html","./manifest.webmanifest","./apex-icon.svg"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(SHELL).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("apex-shell-")&&key!==SHELL).map(key=>caches.delete(key))))));
